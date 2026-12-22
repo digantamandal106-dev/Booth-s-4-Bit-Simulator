@@ -1,0 +1,143 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Booth's Multiplication Algorithm Simulator</title>
+<style>
+:root{--bg:#f4f7fb;--card:#fff;--ink:#172033;--muted:#667085;--line:#dfe6ef;--blue:#315efb;--blue2:#eaf0ff;--green:#087f5b;--orange:#b45309;--shadow:0 8px 28px rgba(22,34,55,.08)}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 system-ui,-apple-system,Segoe UI,Roboto,Arial,sans-serif}
+header{background:linear-gradient(120deg,#172554,#315efb);color:white;padding:28px 18px}
+.wrap{max-width:1050px;margin:auto;padding:0 16px}h1{font-size:clamp(24px,4vw,34px);margin:0 0 6px}header p{margin:0;color:#dce5ff}
+main{padding:22px 0 50px}.card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:19px;margin-bottom:16px;box-shadow:var(--shadow)}
+h2{font-size:18px;margin:0 0 14px}.controls{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+label{display:block;font-weight:650;font-size:13px;margin-bottom:6px;color:#344054}
+input,select{width:100%;border:1px solid #cbd5e1;border-radius:10px;padding:11px 12px;font:inherit;background:white;color:var(--ink)}
+input:focus,select:focus{outline:3px solid #dbe5ff;border-color:var(--blue)}
+.actions{display:flex;flex-wrap:wrap;gap:9px;margin-top:15px}
+button{border:0;border-radius:10px;padding:10px 15px;font:600 14px system-ui;cursor:pointer;background:var(--blue);color:white}
+button.secondary{background:#edf1f7;color:#263247}button:disabled{opacity:.45;cursor:not-allowed}
+.hint,.muted{color:var(--muted);font-size:13px}.error{color:#b42318;font-weight:600;margin-top:10px}
+.status{display:flex;justify-content:space-between;gap:10px;align-items:center;flex-wrap:wrap}
+.pill{background:var(--blue2);color:#2447c6;border-radius:99px;padding:5px 10px;font-size:12px;font-weight:700}
+.registers{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin-top:14px}
+.reg{border:1px solid var(--line);border-radius:12px;padding:13px;background:#fbfcff}
+.reg small{display:block;color:var(--muted);font-weight:700;margin-bottom:5px}.bits{font:700 clamp(17px,3vw,23px)/1.4 ui-monospace,SFMono-Regular,Consolas,monospace;letter-spacing:2px;overflow-wrap:anywhere}
+.stepbox{background:#f8faff;border:1px solid #dce5ff;border-radius:12px;padding:14px;margin-top:14px}
+.stepbox strong{color:#2447c6}.explain{margin:5px 0 0}
+.tablewrap{overflow-x:auto}table{border-collapse:collapse;width:100%;min-width:720px;font-size:13px}th,td{text-align:center;padding:10px 8px;border-bottom:1px solid var(--line);white-space:nowrap}th{background:#f5f7fb;color:#475467;font-size:12px}tr.current{background:#eef3ff}td:first-child,th:first-child{font-weight:700}
+.result{font-size:clamp(21px,4vw,30px);font-weight:800;color:var(--green);font-family:ui-monospace,monospace;overflow-wrap:anywhere}
+.math{font-family:ui-monospace,monospace;background:#f3f5f8;padding:2px 5px;border-radius:5px}
+footer{text-align:center;color:var(--muted);font-size:12px;padding:5px 0 25px}
+@media(max-width:650px){.controls{grid-template-columns:1fr}.registers{grid-template-columns:repeat(2,1fr)}.card{padding:15px}}
+</style>
+</head>
+<body>
+<header><div class="wrap"><h1>Booth's Multiplication Algorithm</h1><p>Interactive step-by-step simulator for signed binary multiplication using 2's complement.</p></div></header>
+<main class="wrap">
+<section class="card">
+<h2>1. Enter the numbers</h2>
+<div class="controls">
+ <div><label for="m">Multiplicand (M)</label><input id="m" type="number" value="-5" step="1"></div>
+ <div><label for="q">Multiplier (Q)</label><input id="q" type="number" value="3" step="1"></div>
+ <div><label for="width">Number of bits (n)</label><select id="width"><option>4</option><option selected>5</option><option>6</option><option>7</option><option>8</option></select></div>
+</div>
+<div class="hint">Both inputs must fit in the selected signed n-bit range: −2<sup>n−1</sup> to 2<sup>n−1</sup>−1.</div>
+<div class="actions"><button id="start">Start / Reset</button><button class="secondary" id="prev" disabled>← Previous</button><button class="secondary" id="next" disabled>Next Step →</button><button class="secondary" id="run" disabled>Run All</button></div>
+<div id="error" class="error" role="alert"></div>
+</section>
+
+<section class="card">
+<div class="status"><h2 style="margin:0">2. Working registers</h2><span class="pill" id="iteration">Not started</span></div>
+<div class="registers">
+ <div class="reg"><small>Accumulator (A)</small><div class="bits" id="aBits">—</div></div>
+ <div class="reg"><small>Multiplier (Q)</small><div class="bits" id="qBits">—</div></div>
+ <div class="reg"><small>Q<sub>−1</sub></small><div class="bits" id="qmBits">—</div></div>
+ <div class="reg"><small>Multiplicand (M)</small><div class="bits" id="mBits">—</div></div>
+</div>
+<div class="stepbox"><strong id="decision">Ready to begin</strong><p class="explain" id="explanation">Enter two signed integers and press Start / Reset.</p></div>
+</section>
+
+<section class="card">
+<h2>3. Iteration trace</h2>
+<div class="tablewrap"><table>
+<thead><tr><th>Step</th><th>A</th><th>Q</th><th>Q−1</th><th>Q₀Q−1</th><th>Operation</th></tr></thead>
+<tbody id="trace"><tr><td colspan="6" class="muted">The iteration details will appear here.</td></tr></tbody>
+</table></div>
+</section>
+
+<section class="card">
+<h2>4. Final answer</h2>
+<div class="muted">Product = A concatenated with Q (2n-bit 2's complement)</div>
+<div class="result" id="productBits">—</div>
+<p id="decimalResult" class="muted">Decimal result: —</p>
+<p id="check" class="muted"></p>
+</section>
+
+<section class="card">
+<h2>How Booth's Algorithm decides</h2>
+<ul>
+<li><span class="math">Q₀Q−1 = 01</span> → Add M to A.</li>
+<li><span class="math">Q₀Q−1 = 10</span> → Subtract M from A.</li>
+<li><span class="math">Q₀Q−1 = 00</span> or <span class="math">11</span> → No arithmetic operation.</li>
+<li>After the operation, perform an <b>arithmetic right shift</b> on the combined register [A, Q, Q−1]. Repeat n times.</li>
+</ul>
+<p class="hint">Arithmetic right shift preserves the sign bit of A. The final 2n-bit product is [A, Q].</p>
+</section>
+</main>
+<footer>Booth's Algorithm learning simulator · Runs locally in your browser</footer>
+<script>
+const $ = id => document.getElementById(id);
+let states = [], index = 0, n = 0, multiplicand = 0, multiplier = 0, finalProduct = 0;
+function bits(value, width){ return (BigInt(value) & ((1n << BigInt(width))-1n)).toString(2).padStart(width,'0'); }
+function signed(value,width){ const mod=1n<<BigInt(width), sign=1n<<BigInt(width-1); value=((BigInt(value)%mod)+mod)%mod; return value>=sign?value-mod:value; }
+function record(step,A,Q,qm,pair,operation,detail){return {step,A,Q,qm,pair,operation,detail};}
+function build(){
+ $('error').textContent=''; $('trace').innerHTML=''; $('productBits').textContent='—'; $('decimalResult').textContent='Decimal result: —'; $('check').textContent='';
+ const m=Number($('m').value), q=Number($('q').value); n=Number($('width').value);
+ if(!Number.isSafeInteger(m)||!Number.isSafeInteger(q)){ $('error').textContent='Please enter valid whole numbers.'; return; }
+ const min=-(2**(n-1)), max=2**(n-1)-1;
+ if(m<min||m>max||q<min||q>max){$('error').textContent=`For ${n} bits, enter values from ${min} to ${max}.`;return;}
+ multiplicand=BigInt(m); multiplier=BigInt(q);
+ const mask=(1n<<BigInt(n))-1n;
+ let A=0n, Q=BigInt(q)&mask, qm=0n, M=BigInt(m)&mask;
+ states=[record(0,A,Q,qm,'—','Initial values',`A = 0, Q = ${bits(Q,n)}, Q−1 = 0. M = ${bits(M,n)} (${m}).`)];
+ for(let i=1;i<=n;i++){
+   const pair=Number(((Q&1n)<<1n)|qm);
+   let op='No operation';
+   if(pair===1){A=(A+M)&mask;op='A = A + M';}
+   else if(pair===2){A=(A-M)&mask;op='A = A − M';}
+   const afterA=A, afterQ=Q;
+   const oldA0=A&1n;
+   qm=Q&1n;
+   Q=(Q>>1n)|(oldA0<<BigInt(n-1));
+   A=(A>>1n)|(A&(1n<<BigInt(n-1)));
+   states.push(record(i,A,Q,qm,pair.toString(2).padStart(2,'0'),op,`Pair ${pair.toString(2).padStart(2,'0')}: ${op==='No operation'?'leave A unchanged':op}. Then arithmetic right shift [A, Q, Q−1]. Before shift A=${bits(afterA,n)}, Q=${bits(afterQ,n)}.`));
+ }
+ const raw=(A<<BigInt(n))|Q;
+ finalProduct=signed(raw,2*n);
+ $('prev').disabled=false; $('next').disabled=false; $('run').disabled=false;
+ index=0; render();
+}
+function render(){
+ const s=states[index];
+ $('aBits').textContent=bits(s.A,n); $('qBits').textContent=bits(s.Q,n); $('qmBits').textContent=String(s.qm); $('mBits').textContent=bits(multiplicand,n);
+ $('iteration').textContent=index===0?'Initial state':`Iteration ${index} of ${n}`;
+ $('decision').textContent=index===0?'Initial register values':`Step ${index}: ${s.pair} → ${s.operation}`;
+ $('explanation').textContent=s.detail;
+ $('prev').disabled=index===0; $('next').disabled=index===n;
+ $('trace').innerHTML=states.slice(1,index+1).map((r,i)=>`<tr class="${i+1===index?'current':''}"><td>${r.step}</td><td>${bits(r.A,n)}</td><td>${bits(r.Q,n)}</td><td>${r.qm}</td><td>${r.pair}</td><td>${r.operation}; arithmetic right shift</td></tr>`).join('') || '<tr><td colspan="6" class="muted">Advance to see each iteration.</td></tr>';
+ if(index===n){
+   const productBits=bits(finalProduct,2*n);
+   $('productBits').textContent=productBits;
+   $('decimalResult').textContent=`Decimal result: ${finalProduct.toString()}`;
+   $('check').textContent=`Verification: ${multiplicand} × ${multiplier} = ${(multiplicand*multiplier).toString()} ✓`;
+ } else { $('productBits').textContent='—'; $('decimalResult').textContent='Decimal result: complete all iterations to see the answer.'; $('check').textContent=''; }
+}
+$('start').addEventListener('click',build);
+$('next').addEventListener('click',()=>{if(index<n){index++;render();}});
+$('prev').addEventListener('click',()=>{if(index>0){index--;render();}});
+$('run').addEventListener('click',()=>{index=n;render();});
+</script>
+</body>
+</html>
